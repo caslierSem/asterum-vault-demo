@@ -43,6 +43,66 @@ function findColumnRow(card: HTMLElement | null, container: HTMLElement): HTMLEl
 }
 
 /**
+ * 按 object-cover + object-top 把原图裁进卡片尺寸。
+ * 横图居中裁左右，竖图从顶部往下裁。
+ */
+function drawCoverTop(
+  context: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  boxWidth: number,
+  boxHeight: number,
+): void {
+  const sourceWidth = img.naturalWidth;
+  const sourceHeight = img.naturalHeight;
+  const scale = Math.max(boxWidth / sourceWidth, boxHeight / sourceHeight);
+  const cropWidth = Math.min(sourceWidth, boxWidth / scale);
+  const cropHeight = Math.min(sourceHeight, boxHeight / scale);
+  const cropX = Math.max(0, (sourceWidth - cropWidth) / 2);
+  context.drawImage(img, cropX, 0, cropWidth, cropHeight, 0, 0, boxWidth, boxHeight);
+}
+
+/**
+ * 导出前把容器内卡图烘焙成小 JPEG。
+ * iOS 在 foreignObject 里绘制某些原始 JPEG 会得到白块，快照只接收刚画出来的小图。
+ * 返回还原函数；调用方必须在截图结束后执行。
+ */
+async function rasterizeExportImages(container: HTMLElement): Promise<() => void> {
+  const pins: Array<{ img: HTMLImageElement; src: string; objectFit: string }> = [];
+
+  for (const img of Array.from(container.querySelectorAll('img'))) {
+    const boxWidth = img.clientWidth;
+    const boxHeight = img.clientHeight;
+    if (boxWidth <= 0 || boxHeight <= 0 || img.naturalWidth <= 0 || img.naturalHeight <= 0) continue;
+
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = boxWidth;
+      canvas.height = boxHeight;
+      const context = canvas.getContext('2d');
+      if (!context) continue;
+      context.fillStyle = '#ffffff';
+      context.fillRect(0, 0, boxWidth, boxHeight);
+      drawCoverTop(context, img, boxWidth, boxHeight);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+      pins.push({ img, src: img.src, objectFit: img.style.objectFit });
+      img.src = dataUrl;
+      img.style.objectFit = 'fill';
+    } catch {
+      // 单张画布失败时保留原图，不中断其余卡片
+    }
+  }
+
+  await Promise.all(pins.map(({ img }) => img.decode().catch(() => undefined)));
+
+  return () => {
+    for (const pin of pins) {
+      pin.img.src = pin.src;
+      pin.img.style.objectFit = pin.objectFit;
+    }
+  };
+}
+
+/**
  * 换卡海报图片预加载与高清 JPEG 导出 Hook
  * 封装了远程图片跨域预加载进度追踪、离屏宽屏容器重绘等待、以及卡片隐形元数据写入全流程
  */
@@ -233,16 +293,19 @@ export function useBoardExport() {
       setTimeout(async () => {
         let downloadUrl: string | null = null;
         let restoreLayout = () => {};
+        let restoreImages = () => {};
         try {
           if (!exportRef.current) return;
           restoreLayout = lockMeasuredLayout(exportRef.current);
           const embeddedCards = collectEmbeddedCards(exportRef.current, visibleCards);
+          // 快照前换成小 JPEG，避免 iOS 在 foreignObject 里把原始 JPEG 画成白块
+          restoreImages = await rasterizeExportImages(exportRef.current);
 
           const dataUrl = await toJpeg(exportRef.current, {
             quality: 0.85,
             pixelRatio: 1,
             backgroundColor: '#ffffff',
-            cacheBust: true,
+            cacheBust: false,
           });
           const rawBlob = await (await fetch(dataUrl)).blob();
 
@@ -263,6 +326,7 @@ export function useBoardExport() {
           console.error('海报生成失败:', err);
           alert('生成图片失败，请重试或使用纯净截图模式');
         } finally {
+          restoreImages();
           restoreLayout();
           if (downloadUrl) {
             const urlToRevoke = downloadUrl;

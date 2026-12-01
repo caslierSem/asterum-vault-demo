@@ -39,7 +39,7 @@ export default function SwapBoardCard({ item, showPrice, isScreenshotMode, isExc
           {item.card.is_defective && <span className="flex h-5 w-5 items-center justify-center rounded bg-rose-600 text-[11px] font-bold text-white shadow">瑕</span>}
         </div>
 
-        <div className="absolute bottom-1.5 right-1.5 rounded-full bg-black/70 px-2.5 py-1 text-base font-bold text-white shadow-lg backdrop-blur-sm">
+        <div className="absolute bottom-1.5 right-1.5 rounded-full bg-black/50 px-2.5 py-1 text-base font-bold text-white shadow-lg backdrop-blur-sm border-[3px] border-white/80">
           ×{item.count}
         </div>
       </div>

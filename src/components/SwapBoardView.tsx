@@ -132,7 +132,7 @@ export default function SwapBoardView({ cards, stocks, tags, onClose }: SwapBoar
           return (
             <div key={groupName} className="rounded-2xl bg-slate-100 p-4 border border-slate-200 relative group/section">
               <div className="mb-3 flex items-center justify-between">
-                <h3 className="inline-block rounded-md bg-white border border-slate-300 px-3 py-1 text-xs font-semibold text-slate-700 shadow-sm">
+                <h3 className={`inline-block rounded-md bg-white border border-slate-300 px-3 py-1 text-xs font-semibold text-slate-700 shadow-sm ${isExport ? 'w-max max-w-none shrink-0 whitespace-nowrap' : ''}`}>
                   {groupName}
                 </h3>
                 {!isScreenshotMode && !isExport && (
@@ -273,11 +273,15 @@ export default function SwapBoardView({ cards, stocks, tags, onClose }: SwapBoar
           </div>
         )}
       </div>
+
+      <p className="mt-10 text-center text-[11px] text-slate-400">
+        此图由 Asterum Vault 生成
+      </p>
     </>
   );
 
   return (
-    <div className="min-h-screen bg-white pb-20">
+    <div className="min-h-screen bg-white pb-10">
       {!isScreenshotMode && (
         <div className="sticky top-0 z-50 mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-4 border-b border-slate-200 bg-white/90 px-4 py-3 backdrop-blur-md sm:px-8">
           <button onClick={onClose} className="flex items-center gap-2 text-sm font-medium text-slate-600 hover:text-slate-900">
@@ -363,7 +367,7 @@ export default function SwapBoardView({ cards, stocks, tags, onClose }: SwapBoar
         id="swap-board-export"
         ref={exportRef}
         style={{ position: 'fixed', top: 0, left: 0, zIndex: 9998 }}
-        className={`relative w-[1400px] bg-white p-8 pb-20 ${isExporting ? 'block' : 'hidden'}`}
+        className={`relative w-[1400px] bg-white p-8 pb-10 ${isExporting ? 'block' : 'hidden'}`}
       >
         {renderBoardContent(true)}
         <WatermarkOverlay config={watermark} />
