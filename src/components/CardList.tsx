@@ -79,7 +79,7 @@ export default function CardList({ onStartOrder, onDuplicate, readOnly }: CardLi
     const next = card.quantity + delta;
     const reserved = stockOf(card.id).reserved;
     if (next < reserved) {
-      setActionError(`「${getDisplayName(card)}」有 ${reserved} 张在约换中的订单占用，库存不能低于 ${reserved}。`);
+      setActionError(`「${getDisplayName(card)}」有 ${reserved} 张被未完成订单占用，库存不能低于 ${reserved}。`);
       return;
     }
     void runCardUpdate(card, { quantity: next });

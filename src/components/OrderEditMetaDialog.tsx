@@ -11,7 +11,7 @@ interface OrderEditMetaDialogProps {
 
 /**
  * 订单基础信息编辑弹窗（仅限编辑交易对象与备注）
- * 仅在订单处于“约换中”状态时，由父组件调用此弹窗。
+ * 仅在订单处于“约换中”或“已发货”时，由父组件调用此弹窗。
  */
 export default function OrderEditMetaDialog({ order, onClose, onSaved }: OrderEditMetaDialogProps) {
   // 初始化时回显现有数据

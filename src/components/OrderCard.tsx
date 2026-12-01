@@ -1,12 +1,13 @@
 import { useState } from 'react';
-import { CheckCircle2, Loader2, XCircle, Pencil, MessageSquare } from 'lucide-react';
+import { CheckCircle2, Loader2, Package, Pencil, MessageSquare, XCircle } from 'lucide-react';
 import { formatPrice, getCardImageUrl, getDisplayName } from '@/lib/cards';
-import type { LineDirection, Order, OrderLine, OrderStatus } from '@/lib/orders';
+import { isLockingOrderStatus, type LineDirection, type Order, type OrderLine, type OrderStatus } from '@/lib/orders';
 import CardThumbnail from '@/components/CardThumbnail';
 import OrderEditMetaDialog from '@/components/OrderEditMetaDialog';
 
 const STATUS_STYLES: Record<OrderStatus, string> = {
   约换中: 'bg-amber-50 text-amber-800 ring-amber-600/20',
+  已发货: 'bg-sky-50 text-sky-800 ring-sky-600/20',
   已完成: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20',
   已取消: 'bg-slate-100 text-slate-600 ring-slate-500/20',
 };
@@ -64,17 +65,20 @@ function LineGroup({ title, lines, tone }: { title: LineDirection; lines: OrderL
 interface OrderCardProps {
   order: Order;
   busy: boolean;
+  onShip: () => void;
   onComplete: () => void;
   onCancel: () => void;
   onRefresh: () => void;
 }
 
-export default function OrderCard({ order, busy, onComplete, onCancel, onRefresh }: OrderCardProps) {
+export default function OrderCard({ order, busy, onShip, onComplete, onCancel, onRefresh }: OrderCardProps) {
   const [showEdit, setShowEdit] = useState(false);
 
   const outLines = order.lines.filter((line) => line.direction === '流出');
   const inLines = order.lines.filter((line) => line.direction === '流入');
-  const isOpen = order.status === '约换中';
+  const isLocking = isLockingOrderStatus(order.status);
+  const isNegotiating = order.status === '约换中';
+  const isShipped = order.status === '已发货';
 
   return (
     <>
@@ -87,7 +91,7 @@ export default function OrderCard({ order, busy, onComplete, onCancel, onRefresh
               <h3 className="truncate text-base font-semibold text-slate-900">
                 {order.counterparty || '未填写交易对象'}
               </h3>
-              {isOpen && (
+              {isLocking && (
                 <button
                   onClick={() => setShowEdit(true)}
                   disabled={busy}
@@ -127,24 +131,36 @@ export default function OrderCard({ order, busy, onComplete, onCancel, onRefresh
         </div>
 
         {/* 操作区 */}
-        {isOpen && (
+        {(isNegotiating || isShipped) && (
           <div className="mt-2 flex justify-end gap-2 pt-3 border-t border-slate-100">
             <button
               onClick={onCancel}
               disabled={busy}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
             >
               <XCircle className="h-4 w-4" />
               取消交易
             </button>
-            <button
-              onClick={onComplete}
-              disabled={busy}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3 py-1.5 text-sm font-medium text-white shadow-sm transition hover:bg-teal-800 disabled:opacity-50"
-            >
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
-              完成交易
-            </button>
+            {isNegotiating && (
+              <button
+                onClick={onShip}
+                disabled={busy}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-teal-700 px-3 py-1.5 text-sm font-medium text-white shadow-sm transition hover:bg-teal-800 disabled:opacity-50"
+              >
+                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Package className="h-4 w-4" />}
+                发货
+              </button>
+            )}
+            {isShipped && (
+              <button
+                onClick={onComplete}
+                disabled={busy}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-teal-700 px-3 py-1.5 text-sm font-medium text-white shadow-sm transition hover:bg-teal-800 disabled:opacity-50"
+              >
+                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+                完成交易
+              </button>
+            )}
           </div>
         )}
       </li>

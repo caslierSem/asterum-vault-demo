@@ -1,11 +1,12 @@
 import { useState, useEffect, useCallback } from 'react';
-import { AlertCircle, Loader2, PlusCircle, ReceiptText, Search } from 'lucide-react';
+import { AlertCircle, ArrowLeftRight, CircleCheck, CircleX, Loader2, Package, PlusCircle, ReceiptText, Search } from 'lucide-react';
 import { primaryButtonClass, searchShellClass, searchInputClass } from '@/lib/formStyles';
 import {
   cancelOrder,
   completeOrder,
   listOrders,
   ORDER_STATUSES,
+  shipOrder,
   type Order,
   type OrderDraft,
   type OrderDraftRequest,
@@ -23,9 +24,17 @@ interface OrdersPageProps {
 
 const EMPTY_TEXT: Record<OrderStatus, string> = {
   约换中: '目前没有约换中的订单。',
+  已发货: '目前没有已发货的订单。',
   已完成: '还没有已完成的订单。',
   已取消: '还没有已取消的订单。',
 };
+
+const STATUS_TAB_ICONS = {
+  约换中: ArrowLeftRight,
+  已发货: Package,
+  已完成: CircleCheck,
+  已取消: CircleX,
+} as const;
 
 function draftFromOrder(order: Order): { draft: OrderDraft; skipped: number } {
   const restorable = order.lines.filter((line) => line.card_id !== null);
@@ -55,6 +64,7 @@ export default function OrdersPage({ initialRequest }: OrdersPageProps) {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [cancelTarget, setCancelTarget] = useState<Order | null>(null);
+  const [shipTarget, setShipTarget] = useState<Order | null>(null);
   const [completeTarget, setCompleteTarget] = useState<Order | null>(null);
 
   const reloadOrders = useCallback(async () => {
@@ -95,6 +105,13 @@ export default function OrdersPage({ initialRequest }: OrdersPageProps) {
 
   const handleCompleteClick = (order: Order) => {
     setCompleteTarget(order);
+  };
+
+  const confirmShip = () => {
+    if (!shipTarget) return;
+    const orderId = shipTarget.id;
+    setShipTarget(null);
+    void runOrderAction(orderId, () => shipOrder(orderId));
   };
 
   const confirmComplete = () => {
@@ -179,7 +196,7 @@ export default function OrdersPage({ initialRequest }: OrdersPageProps) {
         <div>
           <h1 className="text-2xl font-semibold text-slate-900">订单</h1>
           <p className="mt-1 text-sm text-slate-500">
-            每个包裹就是一笔订单，完成后库存自动更新。
+            每个包裹就是一笔订单。发货后库存继续锁定，完成交易后才更新库存。
           </p>
         </div>
         <button onClick={() => setDraftRequest({ draft: { counterparty: '', note: '', lines: [] }, notice: null })} className={primaryButtonClass}>
@@ -188,20 +205,23 @@ export default function OrdersPage({ initialRequest }: OrdersPageProps) {
         </button>
       </div>
 
-      <div role="tablist" aria-label="订单状态" className="mb-4 grid grid-cols-3 gap-2 rounded-xl bg-slate-100 p-1">
+      <div role="tablist" aria-label="订单状态" className="mb-4 grid grid-cols-4 gap-2 rounded-xl bg-slate-100 p-1">
         {grouped.map(({ status, items }) => {
           const active = status === statusFilter;
+          const TabIcon = STATUS_TAB_ICONS[status];
           return (
             <button
               key={status}
               role="tab"
               aria-selected={active}
+              aria-label={status}
               onClick={() => setStatusFilter(status)}
-              className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition ${
+              className={`flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-sm font-medium transition sm:gap-2 sm:px-3 ${
                 active ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'
               }`}
             >
-              {status}
+              <TabIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">{status}</span>
               <span className={`rounded-full px-2 text-xs tabular-nums ${active ? 'bg-teal-50 text-teal-700' : 'bg-slate-200/70 text-slate-500'}`}>
                 {items.length}
               </span>
@@ -252,6 +272,7 @@ export default function OrdersPage({ initialRequest }: OrdersPageProps) {
               key={order.id}
               order={order}
               busy={busyId === order.id}
+              onShip={() => setShipTarget(order)}
               onComplete={() => handleCompleteClick(order)}
               onCancel={() => setCancelTarget(order)}
               onRefresh={() => void reload()}
@@ -270,7 +291,21 @@ export default function OrdersPage({ initialRequest }: OrdersPageProps) {
         />
       )}
 
-      {/* 替换原生 window.confirm */}
+      {shipTarget && (
+        <ConfirmDialog
+          title="标记已发货"
+          confirmText="确认发货"
+          busy={busyId === shipTarget.id}
+          message={
+            <span className="block">
+              确认把这笔订单标为已发货吗？库存仍保持锁定，完成交易后才会扣减流出、增加流入。
+            </span>
+          }
+          onConfirm={confirmShip}
+          onCancel={() => setShipTarget(null)}
+        />
+      )}
+
       {completeTarget && (
         <ConfirmDialog
           title="完成交易"
