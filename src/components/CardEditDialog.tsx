@@ -60,7 +60,7 @@ export default function CardEditDialog({
       return;
     }
     if (parsed.fields.quantity < reserved) {
-      setError(`有 ${reserved} 张在约换中的订单占用，库存数量不能少于 ${reserved}。`);
+      setError(`有 ${reserved} 张被未完成订单占用，库存数量不能少于 ${reserved}。`);
       return;
     }
 
@@ -194,7 +194,7 @@ export default function CardEditDialog({
               确定删除「<span className="font-semibold text-slate-900">{getDisplayName(card)}</span>」吗？
               {openOrders > 0 && (
                 <span className="block mt-2 text-rose-600 font-medium">
-                  警告：该物品还有 {openOrders} 笔约换中的订单。删除后订单仍会保留物品名，但无法再扣减或增加这件物品的库存。
+                  警告：该物品还有 {openOrders} 笔未完成订单（约换中或已发货）。删除后订单仍会保留物品名，但无法再扣减或增加这件物品的库存。
                 </span>
               )}
               <span className="block mt-1">此操作无法撤销。</span>

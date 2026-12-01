@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { listCards, type Card } from '@/lib/cards';
-import { listActiveOrders, type Order } from '@/lib/orders';
+import { isLockingOrderStatus, listActiveOrders, type Order } from '@/lib/orders';
 
 export interface CardStock {
   quantity: number;
@@ -16,7 +16,8 @@ export function computeCardStocks(cards: Card[], orders: Order[]): Map<string, C
   const openOrders = new Map<string, number>();
 
   for (const order of orders) {
-    if (order.status !== '约换中') continue;
+    // 约换中与已发货都计入在途 / 待入库；可用与总资产的公式不变。
+    if (!isLockingOrderStatus(order.status)) continue;
     for (const line of order.lines) {
       if (!line.card_id) continue;
       const bucket = line.direction === '流出' ? reserved : pendingIn;

@@ -89,7 +89,7 @@ ALTER TABLE public.card_tags ADD CONSTRAINT card_tags_card_id_fkey FOREIGN KEY (
 ALTER TABLE public.card_tags ADD CONSTRAINT card_tags_tag_id_fkey FOREIGN KEY (tag_id) REFERENCES public.tags(id) ON DELETE CASCADE;
 
 ALTER TABLE public.orders ADD CONSTRAINT orders_pkey PRIMARY KEY (id);
-ALTER TABLE public.orders ADD CONSTRAINT orders_status_check CHECK ((status = ANY (ARRAY['约换中'::text, '已完成'::text, '已取消'::text])));
+ALTER TABLE public.orders ADD CONSTRAINT orders_status_check CHECK ((status = ANY (ARRAY['约换中'::text, '已发货'::text, '已完成'::text, '已取消'::text])));
 
 ALTER TABLE public.order_lines ADD CONSTRAINT order_lines_pkey PRIMARY KEY (id);
 ALTER TABLE public.order_lines ADD CONSTRAINT order_lines_order_id_card_id_key UNIQUE (order_id, card_id);
@@ -164,7 +164,7 @@ BEGIN
     IF NOT FOUND THEN RAISE EXCEPTION '有卡片不存在，请刷新后重试'; END IF;
     IF v_line->>'direction' = '流出' THEN
       SELECT COALESCE(sum(ol.quantity), 0) INTO v_reserved FROM order_lines ol
-      JOIN orders o ON o.id = ol.order_id WHERE ol.card_id = v_card.id AND ol.direction = '流出' AND o.status = '约换中';
+      JOIN orders o ON o.id = ol.order_id WHERE ol.card_id = v_card.id AND ol.direction = '流出' AND o.status IN ('约换中', '已发货');
       IF v_card.quantity - v_reserved < v_quantity THEN RAISE EXCEPTION '「%」可用数量不足', v_card.name; END IF;
     END IF;
   END LOOP;
@@ -186,7 +186,7 @@ DECLARE
 BEGIN
   SELECT status INTO v_status FROM orders WHERE id = p_order_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION '订单不存在'; END IF;
-  IF v_status <> '约换中' THEN RAISE EXCEPTION '只有约换中的订单可以完成'; END IF;
+  IF v_status <> '已发货' THEN RAISE EXCEPTION '只有已发货的订单可以完成'; END IF;
   FOR v_line IN SELECT ol.card_id, ol.card_name, ol.direction, ol.quantity FROM order_lines ol WHERE ol.order_id = p_order_id ORDER BY ol.card_id NULLS LAST LOOP
     IF v_line.card_id IS NULL THEN RAISE EXCEPTION '「%」已被删除，无法完成订单', v_line.card_name; END IF;
     IF v_line.direction = '流出' THEN
@@ -200,6 +200,18 @@ BEGIN
 END;
 $function$;
 
+CREATE OR REPLACE FUNCTION public.ship_order(p_order_id uuid)
+RETURNS void LANGUAGE plpgsql SET search_path TO 'public'
+AS $function$
+DECLARE v_status text;
+BEGIN
+  SELECT status INTO v_status FROM orders WHERE id = p_order_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION '订单不存在'; END IF;
+  IF v_status <> '约换中' THEN RAISE EXCEPTION '只有约换中的订单可以发货'; END IF;
+  UPDATE orders SET status = '已发货' WHERE id = p_order_id;
+END;
+$function$;
+
 CREATE OR REPLACE FUNCTION public.cancel_order(p_order_id uuid)
 RETURNS void LANGUAGE plpgsql SET search_path TO 'public'
 AS $function$
@@ -207,7 +219,7 @@ DECLARE v_status text;
 BEGIN
   SELECT status INTO v_status FROM orders WHERE id = p_order_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION '订单不存在'; END IF;
-  IF v_status <> '约换中' THEN RAISE EXCEPTION '只有约换中的订单可以取消'; END IF;
+  IF v_status NOT IN ('约换中', '已发货') THEN RAISE EXCEPTION '只有约换中或已发货的订单可以取消'; END IF;
   UPDATE orders SET status = '已取消' WHERE id = p_order_id;
 END;
 $function$;
@@ -250,6 +262,8 @@ GRANT EXECUTE ON FUNCTION public.update_guest_passcode(text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.is_app_owner() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.set_card_tags(uuid, uuid[]) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.create_order(text, text, jsonb) TO authenticated;
+REVOKE ALL ON FUNCTION public.ship_order(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.ship_order(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.complete_order(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.cancel_order(uuid) TO authenticated;
 

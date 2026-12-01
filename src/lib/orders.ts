@@ -1,11 +1,18 @@
 import { supabase } from '@/lib/supabase';
 import { toUserError } from '@/lib/dbError';
 
-export const ORDER_STATUSES = ['约换中', '已完成', '已取消'] as const;
+export const ORDER_STATUSES = ['约换中', '已发货', '已完成', '已取消'] as const;
+/** 仍锁定库存的未完结状态。在途与待入库都统计这两类订单。 */
+export const LOCKING_ORDER_STATUSES = ['约换中', '已发货'] as const;
 export const LINE_DIRECTIONS = ['流出', '流入'] as const;
 
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 export type LineDirection = (typeof LINE_DIRECTIONS)[number];
+
+/** 约换中与已发货都继续占用库存，完成或取消后才释放。 */
+export function isLockingOrderStatus(status: OrderStatus): boolean {
+  return (LOCKING_ORDER_STATUSES as readonly string[]).includes(status);
+}
 
 export interface CardSnapshot {
   image_path: string | null;
@@ -84,7 +91,7 @@ export async function listOrders(): Promise<Order[]> {
 }
 
 /**
- * 仅查询“约换中”的活跃订单（供库存计算使用，避免拉取海量历史订单）
+ * 查询仍锁定库存的订单（约换中、已发货），供库存计算使用，避免拉取已完成与已取消的历史订单。
  */
 export async function listActiveOrders(): Promise<Order[]> {
   const { data: sessionData } = await supabase.auth.getSession();
@@ -92,7 +99,7 @@ export async function listActiveOrders(): Promise<Order[]> {
   const { data, error } = await supabase
     .from('orders')
     .select(select)
-    .eq('status', '约换中')
+    .in('status', [...LOCKING_ORDER_STATUSES])
     .order('created_at', { ascending: false });
   if (error) throw toUserError(error);
   return ((data ?? []) as unknown as OrderRow[]).map(({ order_lines, ...order }) => ({
@@ -123,6 +130,12 @@ export async function completeOrder(orderId: string): Promise<void> {
 
 export async function cancelOrder(orderId: string): Promise<void> {
   const { error } = await supabase.rpc('cancel_order', { p_order_id: orderId });
+  if (error) throw toUserError(error);
+}
+
+/** 约换中 → 已发货。不改库存数量，锁定保持到完成或取消。 */
+export async function shipOrder(orderId: string): Promise<void> {
+  const { error } = await supabase.rpc('ship_order', { p_order_id: orderId });
   if (error) throw toUserError(error);
 }
 

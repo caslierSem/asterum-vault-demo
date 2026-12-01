@@ -15,7 +15,11 @@ alwaysApply: true
 
 ## 3. 数据库与隐私红线（严禁擅自改动）
 - **数据库结构锁定**：除非明确要求，否则严禁修改 `supabase/full_schema.sql` 中的表结构、触发器、RLS 策略及列级权限。
-- **访客隐私隔离**：严禁向 `anon` 访客暴露 `cards.notes`、`orders.counterparty`、`orders.note` 等私密字段；必须保持 `CARD_SELECT_PUBLIC` 与 `ORDER_SELECT_PUBLIC` 的列级隔离机制不被破坏。
+- **双轨同步机制（改库必做）**：当明确要求新增或修改数据库结构时，必须同时完成以下三件事，缺一不可：
+  1. **更新全量脚本**：同步更新 `supabase/full_schema.sql`，确保新用户全新建库时包含最新结构与权限。
+  2. **生成幂等增量迁移**：在 `supabase/migrations/` 下新建一条按日期命名的增量 SQL（如 `YYYYMMDD_功能简述.sql`），全部使用幂等写法（`IF NOT EXISTS`、`CREATE OR REPLACE`、`DROP POLICY IF EXISTS` 后重建），确保已 Fork 的老用户重复执行也不会报错。
+  3. **更新老用户升级说明**：在 `README.md` 的「数据库升级指引」中补充本次新增的迁移文件名及简要说明，并在回复末尾把这段可直接复制到 Supabase SQL Editor 执行的增量 SQL 单独贴出来，方便项目维护者发布 Release 时粘贴到更新日志里。
+- **访客隐私隔离**：严禁向 `anon` 访客暴露 `cards.notes`、`orders.counterparty`、`orders.note` 及新增的私密字段；必须保持 `CARD_SELECT_PUBLIC` 与 `ORDER_SELECT_PUBLIC` 的列级隔离机制不被破坏。
 - **字段防呆**：调用或修改数据库字段前，必须先去 `src/lib/cards.ts` 或 `full_schema.sql` 核实，**严禁凭空捏造不存在的字段名**。
 
 ## 4. 换卡海报与截图导出防线

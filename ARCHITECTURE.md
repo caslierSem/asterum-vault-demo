@@ -33,7 +33,7 @@ src/
 │   ├── guestAccess.ts          # 访客口令：localStorage 缓存（asterum_guest_passcode）、URL ?code= 免密链接、RPC 验证与修改
 │   ├── cards.ts                # 卡片 CRUD、图片上传/删除（Storage 桶 card-images）、显示名/特典瑕疵标签、富余与缺少计算
 │   ├── tags.ts                 # 主题（标签）树：名称归一化、斜杠层级、兄弟排序（sort_order）、每卡上限 3 个
-│   ├── orders.ts               # 订单读写：按登录态切换 SELECT 列集（隐私隔离）、create/complete/cancel 三个 RPC 封装
+│   ├── orders.ts               # 订单读写：按登录态切换 SELECT 列集（隐私隔离）、create/ship/complete/cancel 四个 RPC 封装
 │   ├── dbError.ts              # toUserError：数据库错误统一转用户话术，仅放行 P0001 业务异常
 │   ├── useInventory.ts         # 核心库存 Hook：并行拉取卡片 + 活跃订单，computeCardStocks 计算可用/在途/待入库
 │   ├── useTags.ts              # 主题列表 Hook（供筛选器等轻量场景）
@@ -152,7 +152,7 @@ src/
 | id | uuid PK | |
 | counterparty | text，默认 '' | 交易对象（**列级隐私字段，访客不可读**） |
 | note | text，默认 '' | 订单备注（**列级隐私字段，访客不可读**） |
-| status | text CHECK ∈ {约换中, 已完成, 已取消}，默认 '约换中' | 状态机（见第三章） |
+| status | text CHECK ∈ {约换中, 已发货, 已完成, 已取消}，默认 '约换中' | 状态机（见第三章） |
 | created_at | timestamptz | |
 | completed_at | timestamptz nullable | 完成时间，取消时保持 NULL |
 
@@ -236,13 +236,14 @@ authenticated 角色则为 `GRANT ALL`（写权限仍受 RLS 的 `is_app_owner()
 | `is_app_owner()` | 名单判定 | authenticated |
 | `set_card_tags(card_id, tag_ids)` | 整组替换卡片主题（DELETE 后 INSERT） | authenticated（受 RLS + 触发器约束） |
 | `create_order(counterparty, note, lines jsonb)` | 建单（服务端校验见 3.4 节） | authenticated |
-| `complete_order(order_id)` | 完成订单并落库存 | authenticated |
-| `cancel_order(order_id)` | 取消订单 | authenticated |
+| `ship_order(order_id)` | 约换中标记为已发货，不改库存 | authenticated |
+| `complete_order(order_id)` | 已发货订单完成并落库存 | authenticated |
+| `cancel_order(order_id)` | 取消约换中或已发货订单，不改库存 | authenticated |
 | `has_valid_guest_passcode()` | RLS 谓词：校验请求头中的口令 | anon, authenticated |
 | `verify_guest_passcode(input_code)` | 登录页口令校验 | anon, authenticated |
 | `update_guest_passcode(new_code)` | 管理员改口令（内部显式调 `is_app_owner()` 拒绝越权） | authenticated |
 
-注：第三部分另包含 1 个触发器函数 enforce_max_tags_per_card()，共 9 个函数
+注：第三部分另包含 1 个触发器函数 enforce_max_tags_per_card()，共 10 个函数
 
 ---
 
@@ -250,21 +251,21 @@ authenticated 角色则为 `GRANT ALL`（写权限仍受 RLS 的 `is_app_owner()
 
 ### 3.1 库存三元组（useInventory.ts / computeCardStocks）
 
-对每张卡片，扫描所有 **约换中** 订单的明细行：
+对每张卡片，扫描所有 **约换中** 与 **已发货** 订单的明细行：
 
 ```
-reserved  (在途/被占用) = Σ 流出行.quantity     （已被约换中的订单承诺给对方）
+reserved  (在途/被占用) = Σ 流出行.quantity     （已被未完成订单承诺给对方）
 pendingIn (待入库)      = Σ 流入行.quantity     （正在路上的补充）
 available (可用)        = quantity − reserved   （实际还能动用的数量）
-openOrders               = 涉及该卡的约换中订单行数
+openOrders               = 涉及该卡的约换中与已发货订单行数
 ```
 
 - 库存快调（列表页 +/-）下限为 `reserved`：数量不能减到低于已被订单占用的部分；
   录入页编辑同样校验 `quantity < reserved` 时报错。
 - 涉及流出行的建单校验也在服务端重复该公式：`quantity − reserved(新) < 本次流出量`
   则拒绝。
-- 订单页只拉取 `status = '约换中'` 的活跃订单（`listActiveOrders`）参与计算，
-  避免历史订单拖累性能。
+- 订单页只拉取 `status ∈ {约换中, 已发货}` 的活跃订单（`listActiveOrders`）参与计算，
+  避免历史订单拖累性能。发货不改变计入范围。
 
 ### 3.2 总资产与完备度（cardStatus.ts / cards.ts）
 
@@ -295,27 +296,29 @@ openOrders               = 涉及该卡的约换中订单行数
 - 手动上移/下移 `moveTag`：仅交换兄弟位次后，把 **sort_order 实际变化的兄弟**
   逐个 UPDATE（幂等且流量最小）。
 
-### 3.4 订单状态机：约换中 → 已完成 / 已取消
+### 3.4 订单状态机：约换中 → 已发货 → 已完成 / 已取消
 
 ```
-            create_order                 complete_order               cancel_order
-  [无] ────────────────▶ 约换中 ────────▶ 已完成 (completed_at=now)
-                            │  │
-                            │  └────────────▶ 已取消 (completed_at 保持 NULL)
-                            └─（约换中状态可被管理员编辑 counterparty/note）
+            create_order          ship_order              complete_order
+  [无] ────────────────▶ 约换中 ──────────▶ 已发货 ────────▶ 已完成 (completed_at=now)
+                            │                  │
+                            └──── cancel_order ┴──────────▶ 已取消 (completed_at 保持 NULL)
+                            （约换中与已发货都可编辑 counterparty/note，也都不改库存数量）
 ```
 
-三个 RPC 都是**服务端原子操作**，前端不直接拼装库存变更：
+四个 RPC 都是**服务端原子操作**，前端不直接拼装库存变更：
 
 - **create_order**：校验 lines 为非空数组；同一 card_id 不得重复出现；
   direction 必须为 流出/流入；quantity ≥ 1；对每张卡 `SELECT ... FOR UPDATE`
-  行锁后重算约换中已占用（reserved），流出量超出 `quantity − reserved` 即抛
+  行锁后重算约换中与已发货已占用（reserved），流出量超出 `quantity − reserved` 即抛
   `可用数量不足`。全部通过后插入订单与明细。
-- **complete_order**：`FOR UPDATE` 锁单并确认状态仍为 约换中（防止并发双完成）；
+- **ship_order**：锁单并确认仍为约换中，只把状态改为已发货，不改 `cards.quantity`。
+  锁定继续计入，直到完成或取消。
+- **complete_order**：`FOR UPDATE` 锁单并确认状态为已发货（约换中不能直接完成）；
   逐行落库存——流出减、流入加；任何行 card_id 已被删除（SET NULL）则整单拒绝；
-  流出导致负库存也整单拒绝；成功后置 已完成 并写 completed_at。
-- **cancel_order**：锁单确认 约换中 后仅改状态，不触碰库存（占用自动释放，
-  因为 computeCardStocks 只统计约换中订单）。
+  流出导致负库存也整单拒绝；成功后置已完成并写 completed_at。
+- **cancel_order**：锁单确认状态为约换中或已发货后仅改状态，不触碰库存（占用自动释放，
+  因为 computeCardStocks 只统计这两种未完成订单）。
 - 订单行的 `card_name` 是下单时刻的快照，卡片后续改名不影响历史订单。
 
 ### 3.5 localStorage 订单草稿（useOrderDraft.ts）
