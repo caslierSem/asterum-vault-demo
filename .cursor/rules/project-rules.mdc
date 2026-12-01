@@ -38,5 +38,5 @@ alwaysApply: true
 - **克制修改**：修改 A 组件时，严禁擅自去重写 B 组件。遇到需要全局改动时，必须先提方案，等待确认后再动手。
 
 ## 7. 测试网站账户密码
-- **管理员账户**：账号 `asterumvault@plave.com`, 密码 `0312Plave.0619`。
-- **访客账户**: 口令 `plavedemo`。
+- **管理员账户**：账号使用 `asterumvault@plave.com`, 密码使用 `0312Plave.0619`。
+- **访客账户**: 口令使用 `plavedemo`。
