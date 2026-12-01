@@ -136,6 +136,7 @@ Supabase 免费版在连续 **7 天**没有任何数据库请求时会自动进�
 已有数据库不要重跑整份 `full_schema.sql`。同步代码后，若发布说明要求升级数据库，打开 Supabase **SQL Editor**，粘贴对应迁移文件的全文执行一次。脚本按幂等写法，重复执行不会报错。
 
 * **`supabase/migrations/20261201_add_shipped_order_status.sql`：** 订单增加「已发货」。放宽状态检查，新增 `ship_order`；约换中与已发货都锁定库存；只有已发货可以完成交易；约换中和已发货都可以取消。不新增表或列，历史订单保持原状态。
+* **`supabase/migrations/20261201_add_schema_version.sql`：** 新增只读 RPC `get_schema_version()`（当前返回 `2`）。管理员登录后若库版本落后，页面顶部会列出待执行的迁移文件。已跑过「已发货」迁移的库仍需执行本脚本，横幅才会消失。
 
 ---
 

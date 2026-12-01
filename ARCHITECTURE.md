@@ -25,11 +25,12 @@
 ```
 src/
 ├── main.tsx                    # 应用入口，挂载 <App/>
-├── App.tsx                     # 顶层壳：角色解析、导航栏、视图路由（useState 切换，非路由库）；顶栏「录入」统一进入方式选择页，单/多图与拼图子页保持高亮
+├── App.tsx                     # 顶层壳：角色解析、导航栏、视图路由（useState 切换，非路由库）；顶栏「录入」统一进入方式选择页；owner 挂载结构升级横幅
 ├── index.css                   # Tailwind 入口
 ├── lib/                        # 数据层与纯逻辑层（不含 JSX）
 │   ├── supabase.ts             # Supabase 客户端单例；自定义 fetch 拦截器向每个请求注入 x-client-info 口令头
 │   ├── session.ts              # 角色（owner/guest）状态：sessionStorage 键 plave-guest、管理员登入、is_app_owner 服务端复核
+│   ├── schemaVersion.ts        # 前端要求的库结构版本、迁移文件映射、get_schema_version RPC 封装
 │   ├── guestAccess.ts          # 访客口令：localStorage 缓存（asterum_guest_passcode）、URL ?code= 免密链接、RPC 验证与修改
 │   ├── cards.ts                # 卡片 CRUD、图片上传/删除（Storage 桶 card-images）、显示名/特典瑕疵标签、富余与缺少计算
 │   ├── tags.ts                 # 主题（标签）树：名称归一化、斜杠层级、兄弟排序（sort_order）、每卡上限 3 个
@@ -57,6 +58,7 @@ src/
     ├── ErrorBoundary.tsx       # 全局错误兜底（Class 组件），捕获渲染异常并显示“刷新页面”
     ├── RoleGate.tsx            # 登录闸门：管理员邮箱密码登录 / 访客口令进入（两步式弹窗）
     ├── GuestPasscodeModal.tsx  # 管理员专用：查看/修改访客口令、生成免密分享链接
+    ├── SchemaUpgradeBanner.tsx # 管理员专用：库结构落后时顶部警告横幅，列出缺失迁移并支持重新检测
     ├── CardList.tsx            # 列表页：统计栏、筛选器、分页（每页 48）、/ 键聚焦搜索
     ├── CardListItem.tsx        # 单张卡片：图片骨架屏、库存快调 +/-、状态徽标、快捷操作
     ├── CardThumbnail.tsx       # 卡图缩略图
@@ -242,8 +244,9 @@ authenticated 角色则为 `GRANT ALL`（写权限仍受 RLS 的 `is_app_owner()
 | `has_valid_guest_passcode()` | RLS 谓词：校验请求头中的口令 | anon, authenticated |
 | `verify_guest_passcode(input_code)` | 登录页口令校验 | anon, authenticated |
 | `update_guest_passcode(new_code)` | 管理员改口令（内部显式调 `is_app_owner()` 拒绝越权） | authenticated |
+| `get_schema_version()` | 只读：返回当前库结构版本整数（现为 2） | authenticated |
 
-注：第三部分另包含 1 个触发器函数 enforce_max_tags_per_card()，共 10 个函数
+注：第三部分另包含 1 个触发器函数 enforce_max_tags_per_card()，共 11 个函数
 
 ---
 
