@@ -9,6 +9,7 @@ import GuestPasscodeModal from '@/components/GuestPasscodeModal';
 import OrdersPage from '@/components/OrdersPage';
 import ScreenshotImport from '@/components/ScreenshotImport';
 import RoleGate from '@/components/RoleGate';
+import SchemaUpgradeBanner from '@/components/SchemaUpgradeBanner';
 import TagManager from '@/components/TagManager';
 import type { CardPrefill } from '@/lib/cardFields';
 import {
@@ -246,6 +247,7 @@ function App() {
 
       {role !== null && (
         <main className="px-4 pt-20 pb-8 sm:px-6 sm:pb-10">
+          {role === 'owner' && <SchemaUpgradeBanner />}
           <ErrorBoundary>
             {view === 'entry-select' && (
               <EntryModeSelector

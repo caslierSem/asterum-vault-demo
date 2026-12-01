@@ -256,6 +256,12 @@ BEGIN
 END;
 $function$;
 
+CREATE OR REPLACE FUNCTION public.get_schema_version()
+RETURNS integer LANGUAGE sql STABLE SET search_path TO 'public'
+AS $function$
+  SELECT 2;
+$function$;
+
 GRANT EXECUTE ON FUNCTION public.has_valid_guest_passcode() TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.verify_guest_passcode(text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.update_guest_passcode(text) TO authenticated;
@@ -266,6 +272,8 @@ REVOKE ALL ON FUNCTION public.ship_order(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.ship_order(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.complete_order(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.cancel_order(uuid) TO authenticated;
+REVOKE ALL ON FUNCTION public.get_schema_version() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_schema_version() TO authenticated;
 
 -- ----------------------------------------------------------------------------
 -- 第四部分：创建触发器函数 enforce_max_tags_per_card()
