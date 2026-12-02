@@ -44,7 +44,7 @@ export default function OrderLineSection({
   onChange,
   onRemove,
 }: OrderLineSectionProps) {
-  // 仅统计已选定具体物品（cardId 非空）的有效行，避免点击“添加一行”出现空白搜索框时提前计入总数
+  // 仅统计已选定具体物品（cardId 非空）的有效行，避免空白搜索框提前计入总数
   const validLines = lines.filter((line) => Boolean(line.cardId));
 
   // 累加所有有效行的数量，过滤非法输入或负数，防止出现 NaN 或负件数
@@ -73,7 +73,7 @@ export default function OrderLineSection({
           className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
         >
           <Plus className="h-4 w-4" />
-          添加一行
+          添加物品
         </button>
       </div>
 

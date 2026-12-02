@@ -129,15 +129,41 @@ function App() {
       }
     });
 
-    const handleScroll = () => {
-      setShowScrollTop(window.scrollY > 300);
-    };
-    window.addEventListener('scroll', handleScroll);
-
     return () => {
       active = false;
       listener.subscription.unsubscribe();
+    };
+  }, []);
+
+  // 往回滑才出现，继续往下读就收起；贴底时保持隐藏，避免回弹把它弹到保存按钮上
+  useEffect(() => {
+    let lastY = window.scrollY;
+    let frame = 0;
+
+    const update = () => {
+      frame = 0;
+      const y = window.scrollY;
+      const delta = y - lastY;
+      lastY = y;
+      const distanceToBottom = document.documentElement.scrollHeight - y - window.innerHeight;
+
+      setShowScrollTop((visible) => {
+        if (y <= 300 || distanceToBottom < 80) return false;
+        if (delta > 8) return false;
+        if (delta < -8) return true;
+        return visible;
+      });
+    };
+
+    const handleScroll = () => {
+      if (frame) return;
+      frame = window.requestAnimationFrame(update);
+    };
+
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => {
       window.removeEventListener('scroll', handleScroll);
+      if (frame) window.cancelAnimationFrame(frame);
     };
   }, []);
 
@@ -270,9 +296,10 @@ function App() {
 
 
       {showScrollTop && (
+        // 距底 = 页面底部留白 + 一个操作按钮高度 + 一条缝，滑到尽头时停在「保存订单」上方
         <button
           onClick={scrollToTop}
-          className="fixed bottom-6 right-6 z-50 flex h-11 w-11 items-center justify-center rounded-full bg-slate-800/50 backdrop-blur-md text-white shadow-sm transition-all hover:bg-slate-800/80 active:scale-95"
+          className="fixed bottom-[calc(2rem+2.5rem+0.75rem)] right-6 z-50 flex h-11 w-11 items-center justify-center rounded-full bg-slate-800/50 backdrop-blur-md text-white shadow-sm transition-all hover:bg-slate-800/80 active:scale-95"
           aria-label="回到顶部"
         >
           <ArrowUp className="h-6 w-6" />

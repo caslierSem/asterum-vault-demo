@@ -68,10 +68,33 @@ function validateAndBuildPayload(
   return { lines: payloadLines };
 }
 
+/** 确认弹窗文案：流出、流入分行，方向颜色与栏目标题旁的圆点一致 */
+function describeEmptyRows(emptyOut: number, emptyIn: number) {
+  return (
+    <div className="space-y-1">
+      <p>
+        <span className="font-semibold text-amber-500">流出</span>
+        {' 有 '}
+        <span className="font-semibold">{emptyOut}</span>
+        {' 个空行'}
+      </p>
+      <p>
+        <span className="font-semibold text-emerald-500">流入</span>
+        {' 有 '}
+        <span className="font-semibold">{emptyIn}</span>
+        {' 个空行'}
+      </p>
+      <p>是否清除空行并保存订单？</p>
+    </div>
+  );
+}
+
 export default function OrderForm({ initialDraft, notice, cards, stocks, onCancel, onCreated }: OrderFormProps) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showAbandonConfirm, setShowAbandonConfirm] = useState(false);
+  // 已选商品校验通过、但仍有空行时，暂存待保存的明细，等用户确认清除后再提交
+  const [pendingSaveLines, setPendingSaveLines] = useState<OrderDraftLine[] | null>(null);
 
   const {
     counterparty, setCounterparty,
@@ -107,7 +130,16 @@ export default function OrderForm({ initialDraft, notice, cards, stocks, onCance
   const createLineHandlers = (setLines: Dispatch<SetStateAction<DraftLineState[]>>) => ({
     onAdd: () => setLines((prev) => [...prev, { key: newLineKey(), cardId: null, quantity: '1' }]),
     onChange: (key: string, patch: Partial<Omit<DraftLineState, 'key'>>) =>
-      setLines((prev) => prev.map((line) => (line.key === key ? { ...line, ...patch } : line))),
+      setLines((prev) => {
+        const current = prev.find((line) => line.key === key);
+        const next = prev.map((line) => (line.key === key ? { ...line, ...patch } : line));
+        // 刚从未选变成已选，且本栏目已经没有其它空行时，在末尾补一条空白搜索，方便连续添加
+        const justSelected = Boolean(current && !current.cardId && patch.cardId);
+        if (justSelected && next.every((line) => line.cardId)) {
+          next.push({ key: newLineKey(), cardId: null, quantity: '1' });
+        }
+        return next;
+      }),
     onRemove: (key: string) => setLines((prev) => prev.filter((line) => line.key !== key)),
   });
 
@@ -120,13 +152,7 @@ export default function OrderForm({ initialDraft, notice, cards, stocks, onCance
     setShowAbandonConfirm(true);
   };
 
-  const handleSubmit = async () => {
-    const { lines, error: validationError } = validateAndBuildPayload(outLines, inLines, cardsById, stocks);
-    if (validationError || !lines) {
-      setError(validationError ?? '表单校验失败');
-      return;
-    }
-
+  const persistOrder = async (lines: OrderDraftLine[]) => {
     setSaving(true);
     setError(null);
     try {
@@ -138,6 +164,43 @@ export default function OrderForm({ initialDraft, notice, cards, stocks, onCance
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleSubmit = async () => {
+    const hasSelected = allLines.some((line) => Boolean(line.cardId));
+    // 一件商品都没选（含「只有空行」）时保持原来的红字，不弹清除确认
+    if (!hasSelected) {
+      const { error: validationError } = validateAndBuildPayload(outLines, inLines, cardsById, stocks);
+      setError(validationError ?? '表单校验失败');
+      return;
+    }
+
+    const filledOut = outLines.filter((line) => Boolean(line.cardId));
+    const filledIn = inLines.filter((line) => Boolean(line.cardId));
+    const { lines, error: validationError } = validateAndBuildPayload(filledOut, filledIn, cardsById, stocks);
+    if (validationError || !lines) {
+      setError(validationError ?? '表单校验失败');
+      return;
+    }
+
+    const emptyOut = outLines.length - filledOut.length;
+    const emptyIn = inLines.length - filledIn.length;
+    if (emptyOut + emptyIn > 0) {
+      setError(null);
+      setPendingSaveLines(lines);
+      return;
+    }
+
+    await persistOrder(lines);
+  };
+
+  const confirmStripAndSave = async () => {
+    if (!pendingSaveLines) return;
+    const lines = pendingSaveLines;
+    setPendingSaveLines(null);
+    setOutLines((prev) => prev.filter((line) => Boolean(line.cardId)));
+    setInLines((prev) => prev.filter((line) => Boolean(line.cardId)));
+    await persistOrder(lines);
   };
 
   return (
@@ -257,6 +320,23 @@ export default function OrderForm({ initialDraft, notice, cards, stocks, onCance
           }
           onConfirm={dismissWarning}
           onCancel={dismissWarning}
+        />
+      )}
+
+      {pendingSaveLines && (
+        <ConfirmDialog
+          title="清除空行并保存"
+          confirmText="清除并保存"
+          cancelText="返回修改"
+          busy={saving}
+          message={describeEmptyRows(
+            outLines.filter((line) => !line.cardId).length,
+            inLines.filter((line) => !line.cardId).length,
+          )}
+          onConfirm={() => void confirmStripAndSave()}
+          onCancel={() => {
+            if (!saving) setPendingSaveLines(null);
+          }}
         />
       )}
 
