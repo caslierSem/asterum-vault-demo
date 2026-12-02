@@ -1,6 +1,7 @@
 import { useState, useMemo, type Dispatch, type SetStateAction } from 'react';
 import { AlertCircle, ArrowLeft, Info, Loader2, Plus } from 'lucide-react';
 import { compareCardsForList, getCardImageUrl, getDisplayName, type Card } from '@/lib/cards';
+import { COMPLETION_DOT, getCompletionStatus } from '@/lib/cardStatus';
 import { inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from '@/lib/formStyles';
 import { createOrder, type LineDirection, type OrderDraft, type OrderDraftLine } from '@/lib/orders';
 import { buildTagRank } from '@/lib/tags';
@@ -22,10 +23,16 @@ interface OrderFormProps {
 
 const QUICK_TAGS = ['#闲鱼', '#微信', '#微博', '#小红书', '#QQ'];
 
-const toPickerOption = (card: Card, meta: string, disabled: boolean): PickerOption => ({
+const toPickerOption = (
+  card: Card,
+  meta: string,
+  disabled: boolean,
+  metaDotClass?: string,
+): PickerOption => ({
   id: card.id,
   name: getDisplayName(card),
   meta,
+  metaDotClass,
   disabled,
   imageUrl: card.image_path ? getCardImageUrl(card.image_path) : null,
   tags: card.tags.map((tag) => tag.name),
@@ -120,11 +127,17 @@ export default function OrderForm({ initialDraft, notice, cards, stocks, onCance
     const taken = new Set(allLines.flatMap((l) => (l.key !== lineKey && l.cardId ? [l.cardId] : [])));
     return sortedCards
       .filter((card) => !taken.has(card.id))
-      .map((card) =>
-        direction === '流出'
-          ? toPickerOption(card, `可用 ${stocks.get(card.id)?.available ?? 0}`, (stocks.get(card.id)?.available ?? 0) <= 0)
-          : toPickerOption(card, `库存 ${card.quantity}`, false),
-      );
+      .map((card) => {
+        if (direction !== '流出') return toPickerOption(card, `库存 ${card.quantity}`, false);
+        const stock = stocks.get(card.id);
+        const available = stock?.available ?? 0;
+        const status = getCompletionStatus({
+          target_quantity: card.target_quantity,
+          available,
+          pendingIn: stock?.pendingIn ?? 0,
+        });
+        return toPickerOption(card, `可用 ${available}`, available <= 0, COMPLETION_DOT[status]);
+      });
   };
 
   const createLineHandlers = (setLines: Dispatch<SetStateAction<DraftLineState[]>>) => ({

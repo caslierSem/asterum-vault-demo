@@ -36,6 +36,13 @@ export const COMPLETION_STYLES: Record<CompletionStatus, string> = {
   surplus: 'bg-sky-50 text-sky-700 ring-sky-600/20',
 };
 
+/** 完备度对应的小圆点：缺为红、已凑齐（含已凑齐*）为绿、多为蓝 */
+export const COMPLETION_DOT: Record<CompletionStatus, string> = {
+  short: 'bg-rose-500',
+  complete: 'bg-emerald-500',
+  surplus: 'bg-sky-500',
+};
+
 /**
  * 统一生成物品状态徽标的显示文案与样式（供库存列表、订单明细等全站组件复用）
  * @param targetQuantity 物品的目标持有数量

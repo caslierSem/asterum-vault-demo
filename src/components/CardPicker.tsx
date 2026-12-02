@@ -8,6 +8,8 @@ export interface PickerOption {
   id: string;
   name: string;
   meta: string;
+  /** 右侧数量文案左侧的小圆点颜色，缺红、多蓝、已凑齐绿 */
+  metaDotClass?: string;
   disabled: boolean;
   imageUrl: string | null;
   tags: string[];
@@ -229,7 +231,13 @@ export default function CardPicker({ label, options, value, onChange }: CardPick
                         <span className="truncate text-sm font-medium text-slate-800">
                           {option.name}
                         </span>
-                        <span className="shrink-0 text-xs font-medium text-slate-500">
+                        <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-slate-500">
+                          {option.metaDotClass && (
+                            <span
+                              aria-hidden
+                              className={`h-1.5 w-1.5 shrink-0 rounded-full ${option.metaDotClass}`}
+                            />
+                          )}
                           {option.meta}
                         </span>
                       </div>
